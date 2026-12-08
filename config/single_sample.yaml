@@ -1,0 +1,60 @@
+# Scoring of one or more samples: from RNA-seq counts to DImmuScore and immune status.
+#   python run_immudef_score.py --config config/single_sample.yaml --input sample_counts.csv
+# Every item can also be changed with a command line argument (python run_immudef_score.py --help).
+# Paths are relative to the repository root.
+
+# The count table (.csv, .tsv or .txt); usually given with --input.
+input: null
+
+orientation: auto                  # sample_x_gene (rows = samples, first column = sample name)
+                                   # | gene_x_sample (rows = genes, first column = gene symbol: the input format of
+                                   #   Data/Rscript_ssGSEA.R) | auto
+allow_non_integer: false           # score counts that are not integers (with a warning)
+
+# ---- ssGSEA ----
+alpha: 0.25                        # tau of ssGSEA, the GSVA default
+divisor:
+  # GSVA divides the ES of a whole gsva() call by one (max - min), and the scores depend strongly on this divisor.
+  #   call : the divisor of a historical gsva() call (reference/gsva_call_ranges.csv: Control, HIV, TB, Virus, Bacterial,
+  #          Candidaemia, COVID_call1, COVID_call2, Sepsis_call1, Sepsis_call2, Candidaemia_pit, HBV). This is the only
+  #          choice that puts a sample on the scale of the training data: use the call of the disease group of the sample.
+  #   value: a number (divisor.value); the ID mapping version is then orgdb.
+  #   auto : the (max - min) of this batch, as gsva() does for a cohort; only comparable with the training data for
+  #          cohorts of about 100 samples or more.
+  strategy: call
+  call: Control
+  value: null
+orgdb: null                        # org.Hs.eg.db version used with strategy value or auto (3.16.0 or 3.18.0; default 3.16.0)
+
+# ---- reference tables (they come with the repository) ----
+reference:
+  gene_sets: reference/C7_msigdbr_7.5.1_entrez_repeated.gmt
+  orgdb_tables:
+    3.16.0: reference/org.Hs.eg.db_3.16.0_symbol_entrez_all_pairs.tsv
+    3.18.0: reference/org.Hs.eg.db_3.18.0_symbol_entrez_all_pairs.tsv
+  gene_columns: reference/gene_columns.txt
+  call_ranges: reference/gsva_call_ranges.csv
+  feature_scale: reference/feature_scale.csv
+  calibration: reference/calibration.json          # for latent.mode = sample
+  calibration_mu: reference/calibration_mu.json    # for latent.mode = mu
+
+# ---- models ----
+models:
+  vae: Data/anneal_betaFalse_anneal_steps20000enc512_128_32_lr0.0001_bs16_beta0.1.pth
+  classifiers:                          # only needed with --ensemble; these files are not part of the repository
+    svm: models/svm_model.pkl
+    log_reg: models/log_reg_model.pkl
+    xgb: models/xgb_model.pkl
+    label_encoder: models/label_encoder.pkl
+
+latent:
+  mode: sample                     # sample = a random draw from the VAE as in the notebooks (fixed by the seed);
+                                   # mu = the mean of the VAE, deterministic
+  seed: 42
+device: auto                       # auto | cuda | cpu
+ensemble: false                    # also predict the 9 classes with the three classifiers
+
+output:
+  dir: results                     # the folder must not contain results yet (nothing is overwritten) unless overwrite is true
+  raw_es: false                    # also write the unnormalised enrichment scores
+  overwrite: false
